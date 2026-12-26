@@ -27,6 +27,21 @@
   const searchStatusDiv = document.getElementById("series-search-status");
   const searchResultsDiv = document.getElementById("series-search-results");
 
+  const picker = document.getElementById("series-picker");
+  const pickerToggle = document.getElementById("series-picker-toggle");
+  const folderName = document.getElementById("series-folder-name");
+
+  // Al elegir carpeta el árbol se contrae; conserva lo desplegado para volver.
+  function setPickerOpen(open) {
+    picker.classList.toggle("hidden", !open);
+    folderName.classList.toggle("hidden", open);
+    folderName.textContent = selectedPathInput.value.split("/").filter(Boolean).pop() || "";
+    folderName.title = selectedPathInput.value;
+    pickerToggle.textContent = open ? "Cerrar" : "Cambiar";
+  }
+
+  pickerToggle.addEventListener("click", () => setPickerOpen(picker.classList.contains("hidden")));
+
   function csrfToken() {
     const input = app.querySelector('input[name="csrfmiddlewaretoken"]');
     return input ? input.value : "";
@@ -329,6 +344,8 @@
       selectedPathInput.value = fullPath;
       fetchAndDisplayFiles(fullPath);
       fetchSuggestedTitle(fullPath);
+      pickerToggle.classList.remove("hidden");
+      setPickerOpen(false);
     });
 
     toggle.addEventListener("click", async () => {
@@ -372,6 +389,7 @@
     currentRoot = root;
     selectedFolderRow = null;
     selectedPathInput.value = root;
+    pickerToggle.classList.add("hidden"); // todavía no hay carpeta elegida en esta raíz
     rootButtons.forEach((b) => b.classList.toggle("active", b.dataset.root === root));
     treeEl.innerHTML = '<li class="series-muted">Cargando…</li>';
     fetchAndDisplayFiles(root);

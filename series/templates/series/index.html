@@ -18,10 +18,16 @@
   <div class="series-panel">
     <div class="series-panel-header">
       <span>Carpeta seleccionada</span>
+      <span class="series-header-actions">
+      <button type="button" id="series-picker-toggle" class="btn-outline series-icon-btn hidden"></button>
       <button type="button" id="series-refresh" class="btn-outline series-icon-btn" title="Refrescar">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
+      </span>
     </div>
+    <!-- Contraído: solo el nombre, con altura estable -->
+    <div id="series-folder-name" class="series-folder-name hidden"></div>
+    <div id="series-picker">
     {% if series_roots|length > 1 %}
     <div class="series-tabs" id="series-roots">
       {% for root in series_roots %}
@@ -33,6 +39,7 @@
     <ul id="series-tree" class="series-tree">
       <li class="series-muted">Cargando…</li>
     </ul>
+    </div>
   </div>
 
   <!-- Columna derecha: tabs de videos / subtítulos -->
@@ -135,6 +142,9 @@
     margin-bottom: 0.5rem;
   }
   .series-icon-btn { padding: 0.2rem 0.5rem; }
+  .series-header-actions { display: flex; gap: 0.5rem; }
+  #series-picker.hidden, #series-picker-toggle.hidden, .series-folder-name.hidden { display: none; }
+  .series-folder-name { color: var(--accent); font-size: 0.9rem; overflow-wrap: anywhere; }
   .series-path-input { margin-bottom: 0.75rem; }
   .series-tree {
     list-style: none;
