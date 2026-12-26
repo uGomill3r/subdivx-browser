@@ -1,8 +1,18 @@
 import os
+import re
 import logging
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
+
+# Sufijo de idioma de un subtítulo (ej. "Ep01.es"), que no debe pasar al video.
+_LANGUAGE_SUFFIX = re.compile(r"\.(es|es-es|es-419|es-la|spa|en|eng)$", re.IGNORECASE)
+
+
+def _video_name_for(sub_name: str, video_name: str) -> str:
+    """Nombre que toma el video: el del subtítulo, sin idioma y con su propia extensión."""
+    sub_base = _LANGUAGE_SUFFIX.sub("", os.path.splitext(sub_name)[0])
+    return f"{sub_base}{os.path.splitext(video_name)[1]}"
 
 
 def series_roots() -> list[str]:
@@ -102,7 +112,8 @@ def rename_files(action: str, path: str, video_files: list[str], sub_files: list
     - action == "rename_subtitles": cada subtítulo toma el nombre base del
       video correspondiente + sufijo ".es" antes de su propia extensión.
     - action == "rename_videos": cada video toma el nombre base del
-      subtítulo correspondiente, conservando la extensión del video.
+      subtítulo correspondiente (sin el sufijo de idioma), conservando la
+      extensión del video.
 
     Retorna {"success": bool, "message": str}.
     """
@@ -125,6 +136,18 @@ def rename_files(action: str, path: str, video_files: list[str], sub_files: list
         logger.warning("Renombrado solicitado sin archivos en '%s'", safe_path)
         return {"success": False, "message": "No hay archivos para renombrar."}
 
+    # os.rename pisa sin avisar: al quitar el idioma, dos subtítulos ("X.es" y
+    # "X.en") podrían dar el mismo nombre de video, así que se valida antes.
+    if action == "rename_videos":
+        new_names = [_video_name_for(s, v) for v, s in zip(video_files, sub_files)]
+        taken = any(
+            new != old and os.path.exists(os.path.join(safe_path, new))
+            for old, new in zip(video_files, new_names)
+        )
+        if taken or len(set(new_names)) != len(new_names):
+            logger.warning("Renombrado de videos con nombres repetidos en '%s': %s", safe_path, new_names)
+            return {"success": False, "message": "No se renombró nada: dos videos quedarían con el mismo nombre."}
+
     renamed = []
     try:
         for video_name, sub_name in zip(video_files, sub_files):
@@ -136,9 +159,7 @@ def rename_files(action: str, path: str, video_files: list[str], sub_files: list
                 os.rename(os.path.join(safe_path, sub_name), os.path.join(safe_path, new_name))
                 renamed.append((sub_name, new_name))
             else:  # rename_videos
-                sub_base = os.path.splitext(sub_name)[0]
-                video_ext = os.path.splitext(video_name)[1]
-                new_name = f"{sub_base}{video_ext}"
+                new_name = _video_name_for(sub_name, video_name)
                 os.rename(os.path.join(safe_path, video_name), os.path.join(safe_path, new_name))
                 renamed.append((video_name, new_name))
     except OSError as e:

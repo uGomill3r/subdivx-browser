@@ -468,6 +468,12 @@
       return;
     }
 
+    // Renombrar videos es la acción menos habitual y afecta a los torrents: se confirma.
+    if (action === "rename_videos" && !window.confirm(
+      `¿Renombrar ${videoFiles.length} video(s) con el nombre de los subtítulos?\n\n` +
+      "Se cambian los nombres de los archivos de video, no los de los subtítulos."
+    )) return;
+
     renameSubsBtn.disabled = true;
     renameVideosBtn.disabled = true;
 
