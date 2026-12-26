@@ -9,6 +9,7 @@ from django.conf import settings
 from browser.services.filesystem import (
     list_media_folders,
     get_folder_info,
+    parse_video_filename,
     save_subtitle,
     subtitle_exists,
     check_subtitle_status,
@@ -18,21 +19,11 @@ from browser.services.filesystem import (
     extract_srt_from_archive,
     move_folder_to_library,
 )
-from browser.services.subx import (
-    search_subtitles,
-    search_by_preferred_user,
-    search_with_fallback,
-    filter_by_quality,
-    filter_by_resolution,
-    download_subtitle,
-    get_all_results,
-    search_free,
-    test_api_connection,
-)
+from browser.services.subx import search_subtitles, download_subtitle, test_api_connection
+from browser.services import ranking
 from browser.services.config import (
     load_config,
     save_config,
-    get_preferred_user,
     get_media_root,
     get_media_root_options,
     get_release_types,
@@ -201,170 +192,36 @@ def folder_detail(request: HttpRequest, folder_name: str) -> HttpResponse:
 
 def search_subtitles_view(request: HttpRequest, folder_name: str) -> HttpResponse:
     """
-    Busca subtítulos para un video seleccionado.
-    Parámetros GET: video (nombre de archivo), keyword (opcional), free_query (opcional).
-
-    Flujo sin keyword:
-      1. usuario + tipo + resolución
-      2. usuario + tipo
-      3. usuario sin filtros
-      → si ninguno: pide keyword
-
-    Flujo con keyword:
-      Cascada completa incluyendo keyword, tipo+res y todos.
-
-    Flujo con free_query:
-      Búsqueda nueva e independiente contra la API usando esas palabras como
-      término de búsqueda (sin título/año de la carpeta, sin tipo/resolución,
-      sin usuario preferido). Sin cascada de fallback: o hay resultados o no
-      los hay. Tiene prioridad sobre keyword y show_all si vinieran juntos.
-
-    Reintento sin año:
-      Si la API no devuelve resultados usando el año de la carpeta, se reintenta
-      automáticamente sin año. Esto cubre casos donde el año del archivo no
-      coincide con el año del subtítulo publicado (ej: McLaren 2016 vs 2017).
-      Cuando se descarta el año se marca `year_filter_dropped` para avisarlo en
-      la UI con un badge aparte.
-
-    Responde con HTML parcial para HTMX.
+    Busca subtítulos para un video. Parámetros GET: video, q y year (ambos
+    editables; si faltan se usan los de la carpeta). Devuelve todos los
+    resultados ordenados por afinidad, como parcial para HTMX.
     """
-    import time
-    t0 = time.time()
-
     video_filename = request.GET.get("video", "").strip()
-    keyword = request.GET.get("keyword", "").strip()
-    free_query = request.GET.get("free_query", "").strip()
-    show_all = request.GET.get("show_all", "").strip() == "1"
 
     folder = get_folder_info(folder_name)
-    t1 = time.time()
     if not folder:
         return HttpResponse("<p class='text-danger'>Carpeta no encontrada.</p>", status=404)
-
-    if not video_filename:
-        return HttpResponse("<p class='text-warning'>Seleccioná un video primero.</p>")
 
     if video_filename not in folder.videos:
         logger.warning("Video '%s' no pertenece a la carpeta '%s'", video_filename, folder_name)
         return HttpResponse("<p class='text-danger'>Video inválido.</p>", status=400)
 
-    sub_status = check_subtitle_status(folder.folder_path, video_filename)
-    preferred_user = get_preferred_user()
+    query = request.GET.get("q", "").strip() or folder.title
+    year = request.GET.get("year", folder.year).strip()
+    raw, notice = ranking.find(query, year, lambda t, y: search_subtitles(t, year=y))
+    video = parse_video_filename(video_filename)
+    rows, filters = ranking.rank(raw, video["release_type"], video["resolution"])
+    logger.info("Búsqueda — video: '%s' — q: '%s' año: %s — resultados: %d", video_filename, query, year or "—", len(rows))
 
-    # Indica si hubo que descartar el año de la carpeta para obtener resultados.
-    year_filter_dropped = False
-
-    if free_query:
-        # Búsqueda libre — independiente de título/año/tipo/resolución, sin fallback.
-        results = search_free(free_query)
-        criteria = "free" if results else "free_none"
-        t2 = time.time()
-        logger.info(
-            "Búsqueda libre — video: '%s' — query: '%s' — resultados: %d",
-            video_filename, free_query, len(results)
-        )
-    elif show_all:
-        # Mostrar todos los resultados sin filtros
-        results = get_all_results(folder.title, year=folder.year)
-        # Reintento sin año si el año de la carpeta no arrojó resultados.
-        if not results and folder.year:
-            results = get_all_results(folder.title, year="")
-            year_filter_dropped = bool(results)
-            if year_filter_dropped:
-                logger.info(
-                    "Ver todos — reintento sin año ('%s') — resultados: %d",
-                    folder.title, len(results)
-                )
-        t2 = time.time()
-        criteria = "all"
-        logger.info("Ver todos — video: '%s' — resultados: %d", video_filename, len(results))
-    elif keyword:
-        # Con keyword → busca en todos, fallback a tipo+resolución
-        results, criteria = search_with_fallback(
-            title=folder.title,
-            year=folder.year,
-            release_type=folder.release_type,
-            resolution=folder.resolution,
-            keyword=keyword,
-        )
-        t2 = time.time()
-    else:
-        # Búsqueda automática inicial
-        from browser.services.config import get_preferred_words
-        all_results = search_subtitles(folder.title, year=folder.year)
-        # Reintento sin año si la API no encontró nada con el año de la carpeta.
-        # Cubre discrepancias de año entre el archivo y el subtítulo publicado.
-        if not all_results and folder.year:
-            all_results = search_subtitles(folder.title, year="")
-            year_filter_dropped = bool(all_results)
-            if year_filter_dropped:
-                logger.info(
-                    "Reintento sin año para '%s' — resultados: %d",
-                    folder.title, len(all_results)
-                )
-        t2 = time.time()
-        logger.info("TIMING search — get_folder_info: %.3fs — API call: %.3fs", t1 - t0, t2 - t1)
-
-        if not all_results:
-            results, criteria = [], "none"
-        else:
-            # Paso 1: usuario + tipo + resolución + palabras preferidas
-            user_result = None
-            if preferred_user:
-                user_result = search_by_preferred_user(
-                    all_results,
-                    preferred_user,
-                    folder.release_type,
-                    folder.resolution,
-                    get_preferred_words(),
-                )
-
-            if user_result:
-                results, criteria = user_result
-            else:
-                # Paso 2: tipo + resolución sin usuario (automático, sin pausa)
-                by_type_res = []
-                by_type_res = filter_by_resolution(
-                    filter_by_quality(all_results, folder.release_type),
-                    folder.resolution,
-                )
-                if by_type_res:
-                    criteria = "no_user+type+res" if preferred_user else "type+res"
-                    results = by_type_res
-                else:
-                    # Paso 3: sin resultados → pedir keyword
-                    results, criteria = [], "needs_keyword"
-
-    logger.info(
-        "Búsqueda completada — video: '%s' — criterio: %s — resultados: %d — sin_año: %s",
-        video_filename, criteria, len(results), year_filter_dropped
-    )
-
-    context = {
+    return render(request, "browser/partials/results.html", {
+        "mode": "movie",
         "folder": folder,
         "video_filename": video_filename,
-        "results": results,
-        "criteria": criteria,
-        "free_query": free_query,
-        "sub_status": sub_status,
-        "year_filter_dropped": year_filter_dropped,
-        "criteria_labels": {
-            "user+type+res+words": f"usuario preferido + {folder.release_type} + {folder.resolution} + palabras preferidas",
-            "user+type+res": f"usuario preferido + {folder.release_type} + {folder.resolution}",
-            "user+type":     f"usuario preferido + {folder.release_type}",
-            "user+words":    "usuario preferido + palabras preferidas",
-            "user":          "usuario preferido",
-            "keyword":       "palabra clave",
-            "type+res":      f"{folder.release_type} + {folder.resolution}",
-            "all":           "todos los disponibles",
-            "none":          "sin resultados",
-            "needs_keyword": "sin resultados del usuario preferido",
-            "no_user+type+res": f"sin resultados del usuario preferido — {folder.release_type} + {folder.resolution}",
-            "free":          f"búsqueda libre: “{free_query}”",
-            "free_none":     f"búsqueda libre: “{free_query}”",
-        },
-    }
-    return render(request, "browser/partials/results.html", context)
+        "rows": rows,
+        "filters": filters,
+        "notice": notice,
+        "sub_status": check_subtitle_status(folder.folder_path, video_filename),
+    })
 
 
 @require_http_methods(["POST"])

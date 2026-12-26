@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass, field
 from django.conf import settings
 from browser.services.config import get_media_root
+from browser.services.naming import detect_release, is_series_name, parse_release_name
 
 try:
     import rarfile
@@ -22,20 +23,6 @@ _TITLE_YEAR_PATTERN = re.compile(
     r'^(?P<title>.+?)\s\((?P<year>\d{4})\)',
     re.IGNORECASE,
 )
-
-# Archivo de video: resolución y tipo se leen del nombre del archivo
-_RESOLUTION_PATTERN = re.compile(r"\b(?P<resolution>720p|1080p|2160p)\b", re.IGNORECASE)
-_TYPE_PATTERN = re.compile(r"\b(?P<type>BluRay|BRRip|BDRip|WEBRip|WEB-DL|HDTV)\b", re.IGNORECASE)
-
-# Normalización de variantes al valor canónico
-_TYPE_NORMALIZE = {
-    "bluray": "BluRay",
-    "brrip":  "BluRay",
-    "bdrip":  "BluRay",
-    "webrip": "WEBRip",
-    "web-dl": "WEB-DL",
-    "hdtv":   "HDTV",
-}
 
 # Carpetas de subtítulos que se conservan
 SUBTITLE_FOLDERS = {"subtitle", "subtitles"}
@@ -55,35 +42,21 @@ class FolderInfo:
 
 def parse_folder_name(folder_name: str) -> dict | None:
     """
-    Parsea el nombre de carpeta extrayendo solo título y año.
-    Retorna None si no se encuentra el formato Título (año).
+    Título y año de una carpeta de película. Retorna None si el nombre indica
+    una temporada de serie (esas se manejan en la sección Series).
     """
-    match = _TITLE_YEAR_PATTERN.match(folder_name)
-    if not match:
-        logger.debug("Carpeta sin formato reconocido: '%s'", folder_name)
+    if is_series_name(folder_name):
+        logger.debug("Carpeta de serie, fuera de Películas: '%s'", folder_name)
         return None
-    return {
-        "title": match.group("title").strip(),
-        "year": match.group("year"),
-    }
+    return parse_release_name(folder_name)
 
 
 def parse_video_filename(filename: str) -> dict:
     """
     Extrae resolución y tipo de release del nombre del archivo de video.
-    Resolución por defecto: '1080p'. Tipo por defecto: 'BluRay'.
+    Quedan vacíos si el nombre no los indica.
     """
-    res_match = _RESOLUTION_PATTERN.search(filename)
-    type_match = _TYPE_PATTERN.search(filename)
-
-    resolution = res_match.group("resolution").lower() if res_match else "1080p"
-    raw_type = type_match.group("type").lower() if type_match else "bluray"
-    release_type = _TYPE_NORMALIZE.get(raw_type, "BluRay")
-
-    logger.debug(
-        "Archivo '%s' — resolución: %s, tipo: %s",
-        filename, resolution, release_type
-    )
+    release_type, resolution = detect_release(filename)
     return {"resolution": resolution, "release_type": release_type}
 
 
@@ -171,6 +144,12 @@ def clean_folder(folder_path: str, video_filename: str) -> list[str]:
     """
     deleted = []
 
+    # Solo se limpian carpetas "Título (año)": en las demás puede haber cosas
+    # que no son de la película.
+    if not _TITLE_YEAR_PATTERN.match(os.path.basename(os.path.normpath(folder_path))):
+        logger.info("Sin limpieza: '%s' no tiene el formato 'Título (año)'", folder_path)
+        return deleted
+
     try:
         entries = os.listdir(folder_path)
     except OSError as e:
@@ -244,7 +223,9 @@ def list_media_folders() -> list[FolderInfo]:
         videos = get_videos_in_folder(full_path)
 
         # Resolución y tipo desde el primer video encontrado
-        video_data = parse_video_filename(videos[0]) if videos else {"resolution": "1080p", "release_type": "BluRay"}
+        if not videos and not _TITLE_YEAR_PATTERN.match(entry):
+            continue
+        video_data = parse_video_filename(videos[0] if videos else "")
 
         # Verificar si algún video ya tiene subtítulo .es.srt
         has_sub = any(subtitle_exists(full_path, v) for v in videos)
@@ -319,7 +300,7 @@ def get_folder_info(folder_name: str) -> FolderInfo | None:
     videos = get_videos_in_folder(full_path)
 
     # Resolución y tipo desde el primer video encontrado
-    video_data = parse_video_filename(videos[0]) if videos else {"resolution": "1080p", "release_type": "BluRay"}
+    video_data = parse_video_filename(videos[0] if videos else "")
     has_sub = any(subtitle_exists(full_path, v) for v in videos)
 
     info = FolderInfo(

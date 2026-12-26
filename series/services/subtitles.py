@@ -9,9 +9,9 @@ import unicodedata
 import requests
 from django.conf import settings
 
-from browser.services.subx import SUBX_BASE_URL, filter_by_keyword
-from browser.services.subtitle_types import SubtitleResult, to_subtitle_results
+from browser.services.subx import SUBX_BASE_URL
 from series.services.renamer import series_roots
+from browser.services.naming import parse_release_name
 
 try:
     import rarfile
@@ -74,7 +74,7 @@ def build_search_title(path: str) -> str:
         if match:
             season = int(match.group(1))
             if parent_path and parent_path not in roots:
-                series_name = _clean_name(os.path.basename(parent_path))
+                series_name = parse_release_name(os.path.basename(parent_path))["title"]
             else:
                 logger.debug(
                     "Carpeta de temporada '%s' directo en una raíz — se usa el propio nombre",
@@ -116,35 +116,6 @@ def search_subtitles_api(title: str, limit: int = 20) -> list[dict]:
     except requests.exceptions.RequestException as e:
         logger.error("Error de red en búsqueda de series '%s': %s", title, e)
         return []
-
-
-def search(title: str, keyword: str = "", free_query: str = "") -> tuple[list[SubtitleResult], str]:
-    """
-    Búsqueda de subtítulos para Series:
-      - free_query: búsqueda nueva e independiente, ignora `title`.
-      - keyword (con title): filtra los resultados de `title` que contengan
-        la keyword; si el filtro no deja nada, se devuelven todos los
-        resultados de `title` sin filtrar.
-      - solo title: resultados de la API tal cual, sin filtros adicionales
-        (a diferencia de Películas, acá no se filtra por tipo/resolución).
-
-    Retorna (resultados, criterio_usado).
-    """
-    if free_query:
-        raw = search_subtitles_api(free_query)
-        return to_subtitle_results(raw, "free"), "free"
-
-    raw = search_subtitles_api(title)
-    if not raw:
-        return [], "none"
-
-    if keyword:
-        filtered = filter_by_keyword(raw, keyword)
-        if filtered:
-            return to_subtitle_results(filtered, "keyword"), "keyword"
-        logger.info("Keyword '%s' sin resultados — devolviendo todos los de '%s'", keyword, title)
-
-    return to_subtitle_results(raw, "title"), "title"
 
 
 def download_subtitle(subtitle_id: str) -> bytes | None:

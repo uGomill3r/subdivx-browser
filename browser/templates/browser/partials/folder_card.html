@@ -14,9 +14,9 @@
       {% endif %}
     </div>
     <div class="folder-card-badges">
-      <span class="badge-year">{{ folder.year }}</span>
-      <span class="badge-year">{{ folder.resolution }}</span>
-      <span class="badge-type">{{ folder.release_type }}</span>
+      {% if folder.year %}<span class="badge-year">{{ folder.year }}</span>{% endif %}
+      {% if folder.resolution %}<span class="badge-year">{{ folder.resolution }}</span>{% endif %}
+      {% if folder.release_type %}<span class="badge-type">{{ folder.release_type }}</span>{% endif %}
       {% if folder.has_subtitle %}<span class="badge-sub-ok">✓ sub</span>{% endif %}
       {% if can_move %}
       <button

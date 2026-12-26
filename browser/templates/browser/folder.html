@@ -17,8 +17,8 @@
     {{ folder.title }}
   </h1>
   <div style="color:var(--text-muted); font-size:0.8rem; margin-top:0.3rem;">
-    {{ folder.year }} &nbsp;·&nbsp; {{ folder.resolution }} &nbsp;·&nbsp;
-    <span style="color:var(--accent);">{{ folder.release_type }}</span>
+    {{ folder.year }}{% if folder.resolution %} &nbsp;·&nbsp; {{ folder.resolution }}{% endif %}{% if folder.release_type %} &nbsp;·&nbsp;
+    <span style="color:var(--accent);">{{ folder.release_type }}</span>{% endif %}
   </div>
 </div>
 
@@ -73,6 +73,16 @@
 
   {% endif %}
 
+  <form id="search-form" class="sdx-search"
+        hx-get="{% url 'browser:search_subtitles' folder.folder_name %}"
+        hx-target="#results-area" hx-indicator="#loading-indicator"
+        hx-on:htmx:before-request="setLoadingMsg('Buscando en SubDivX…')">
+    <input type="hidden" name="video" value="{{ folder.videos.0 }}">
+    <input type="text" name="q" class="input-dark sdx-query" value="{{ folder.title }}" aria-label="Título a buscar" placeholder="Título">
+    <input type="text" name="year" class="input-dark sdx-year" value="{{ folder.year }}" aria-label="Año" placeholder="Año" inputmode="numeric">
+    <button type="submit" class="btn-accent">Buscar</button>
+  </form>
+
   <!-- Indicador de carga -->
   <div id="loading-indicator" class="htmx-indicator mb-2">
     <div class="spinner"></div>
@@ -111,8 +121,6 @@
 </style>
 
 <script>
-  const searchUrl = "{% url 'browser:search_subtitles' folder.folder_name %}";
-
   function setLoadingMsg(msg) {
     const el = document.getElementById("loading-msg");
     if (el) el.textContent = msg;
@@ -130,12 +138,9 @@
   document.addEventListener("htmx:responseError", hideLoading);
 
   function triggerSearch(video) {
-    setLoadingMsg("Buscando en SubDivX…");
-    const url = searchUrl + "?video=" + encodeURIComponent(video);
-    htmx.ajax("GET", url, {
-      target: "#results-area",
-      indicator: "#loading-indicator",
-    });
+    const form = document.getElementById("search-form");
+    form.elements.video.value = video;
+    form.requestSubmit();
   }
 
   function selectTab(btn) {
@@ -152,10 +157,10 @@
     triggerSearch(btn.dataset.video);
   }
 
-  // Búsqueda automática al cargar
-  document.addEventListener("DOMContentLoaded", function() {
+  // Búsqueda automática al cargar (htmx se carga con defer)
+  window.addEventListener("load", function() {
     {% if folder.videos|length == 1 %}
-      triggerSearch("{{ folder.videos.0 }}");
+      triggerSearch("{{ folder.videos.0|escapejs }}");
     {% else %}
       const firstTab = document.querySelector(".tab-btn");
       if (firstTab) triggerSearch(firstTab.dataset.video);

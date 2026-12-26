@@ -1,12 +1,14 @@
 import json
 import logging
 import os
+import re
 
 from django.conf import settings
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
+from browser.services import naming, ranking
 from series.services import embedded, renamer
 from series.services import subtitles as series_subtitles
 
@@ -92,25 +94,26 @@ def suggest_title_view(request):
 @require_GET
 def subtitle_search_view(request):
     """
-    API: busca subtítulos para Series contra la API directa de SubDivX
-    (nunca subx-bridge, independientemente del proveedor configurado para
-    Películas). Query params: title, keyword (opcional), free_query (opcional).
+    Busca subtítulos para Series contra la API directa de SubDivX (nunca
+    subx-bridge). Query params: title y path (opcional, para reconocer formato
+    y resolución de los videos). Devuelve el parcial HTML de resultados.
     """
     title = request.GET.get("title", "").strip()
-    keyword = request.GET.get("keyword", "").strip()
-    free_query = request.GET.get("free_query", "").strip()
+    if not title:
+        return HttpResponseBadRequest("Falta 'title'")
 
-    if not title and not free_query:
-        return HttpResponseBadRequest("Falta 'title' o 'free_query'")
+    raw, notice = ranking.find(title, "", lambda t, y: series_subtitles.search_subtitles_api(t))
 
-    results, matched_by = series_subtitles.search(title, keyword=keyword, free_query=free_query)
-    logger.info(
-        "Búsqueda de subtítulos (series) — title='%s' keyword='%s' free='%s' — criterio: %s — resultados: %d",
-        title, keyword, free_query, matched_by, len(results),
-    )
-    return JsonResponse({
-        "results": [r.__dict__ for r in results],
-        "matched_by": matched_by,
+    safe_path = renamer.resolve_safe_path(request.GET.get("path", ""))
+    videos = renamer.list_files_in_path(safe_path)["video_files"] if safe_path else []
+    release_type, resolution = naming.detect_release(videos[0] if videos else os.path.basename(safe_path or ""))
+    rows, filters = ranking.rank(raw, release_type, resolution)
+    # Los packs de temporada van antes que los episodios sueltos.
+    rows.sort(key=lambda row: bool(re.search(r"S\d{1,2}E\d{1,2}", row["sub"].title or "", re.IGNORECASE)))
+    logger.info("Búsqueda de subtítulos (series) — title='%s' — resultados: %d", title, len(rows))
+
+    return render(request, "browser/partials/result_list.html", {
+        "mode": "series", "rows": rows, "filters": filters, "notice": notice,
     })
 
 

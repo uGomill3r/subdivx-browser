@@ -210,6 +210,17 @@ SERIES_ROOT=/mnt/HDD/Library/Series
 
 ---
 
+## Búsqueda de subtítulos (rediseño 2026-12-26) — reemplaza a las cascadas anteriores
+- Sin filtros ocultos: se muestran todos los resultados, ordenados por afinidad (`browser/services/ranking.py`).
+  Usuario preferido, formato, resolución y palabras preferidas son etiquetas y filtros opcionales (chips).
+- Película: campos editables de título y año. Series: un solo campo de título. Ya no hay keyword, búsqueda libre ni «Ver todos».
+- Si no hay resultados se reintenta sin año, incluso si va dentro del título.
+- `browser/services/naming.py`: título y año desde nombres con puntos o espacios. Las carpetas con marca de temporada
+  no salen en Películas. La limpieza al descargar solo actúa en carpetas `Título (año)`.
+- Parcial compartido `browser/partials/result_list.html` y `browser/static/browser/results.js`.
+
+---
+
 ## Formato de carpetas de media
 Solo se requiere `Título (año)` — resolución y tipo se leen del archivo de video.
 

@@ -1,0 +1,40 @@
+<div class="sdx-results">
+  {% if notice %}<div class="sdx-notice">{{ notice }}</div>{% endif %}
+
+  {% if not rows %}
+    <p class="sdx-muted">Sin resultados. Probá con menos palabras o con el título original.</p>
+  {% else %}
+    <div class="sdx-filters">
+      <span class="sdx-muted"><span class="sdx-count">{{ rows|length }}</span> de {{ rows|length }}</span>
+      {% for f in filters %}
+        <button type="button" class="sdx-chip" data-filter="{{ f.key }}" aria-pressed="false">{{ f.label }} <small>{{ f.count }}</small></button>
+      {% endfor %}
+    </div>
+    <p class="sdx-muted sdx-empty" hidden>Ningún resultado cumple todos los filtros activos.</p>
+
+    {% for row in rows %}
+    <div class="subtitle-card sdx-row" data-keys="{{ row.keys }}">
+      <div class="sdx-row-head">
+        <div style="min-width:0;">
+          <div class="sdx-title">{{ row.sub.title }}</div>
+          <div class="sdx-tags">{% for tag in row.tags %}<span class="sdx-tag">{{ tag.label }}</span>{% endfor %}</div>
+        </div>
+        {% if mode == "movie" %}
+        <form hx-post="{% url 'browser:download_and_save' folder.folder_name %}"
+              hx-target="#results-area" hx-indicator="#loading-indicator"
+              hx-on:htmx:before-request="setLoadingMsg('Descargando subtítulo…')">
+          {% csrf_token %}
+          <input type="hidden" name="subtitle_id" value="{{ row.sub.id }}">
+          <input type="hidden" name="video_filename" value="{{ video_filename }}">
+          <button type="submit" class="btn-accent">Descargar</button>
+        </form>
+        {% else %}
+        <button type="button" class="btn-accent sdx-download" data-id="{{ row.sub.id }}">Descargar</button>
+        {% endif %}
+      </div>
+      <div class="sdx-desc" title="Tocá para ver completa">{{ row.sub.description }}</div>
+      <div class="subtitle-meta">{{ row.sub.uploader_name }} · {{ row.sub.downloads }} descargas · {{ row.sub.posted_at|slice:":10" }}</div>
+    </div>
+    {% endfor %}
+  {% endif %}
+</div>

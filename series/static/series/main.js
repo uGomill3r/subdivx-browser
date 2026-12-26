@@ -21,8 +21,7 @@
   const renameVideosBtn = document.getElementById("series-rename-videos");
 
   const suggestedTitleInput = document.getElementById("series-suggested-title");
-  const keywordInput = document.getElementById("series-keyword");
-  const freeQueryInput = document.getElementById("series-free-query");
+  const searchForm = document.getElementById("series-search-form");
   const searchBtn = document.getElementById("series-search-btn");
   const searchStatusDiv = document.getElementById("series-search-status");
   const searchResultsDiv = document.getElementById("series-search-results");
@@ -172,86 +171,12 @@
     }
   }
 
-  // Prioriza packs de temporada completa (S01) sobre episodios sueltos (S01E01)
-  // al ordenar los resultados de búsqueda.
-  function seasonPackRank(title) {
-    const text = title || "";
-    if (/S\d{1,2}E\d{1,2}/i.test(text)) return 1; // episodio suelto
-    if (/S\d{1,2}\b/i.test(text)) return 0; // pack de temporada
-    return 2; // no matchea ningún patrón conocido
-  }
-
-  function sortSearchResults(results) {
-    return [...results].sort((a, b) => seasonPackRank(a.title) - seasonPackRank(b.title));
-  }
-
-  function renderSearchResults(results, path) {
-    searchResultsDiv.innerHTML = "";
-
-    if (!results || results.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "series-muted";
-      empty.textContent = "Sin resultados.";
-      searchResultsDiv.appendChild(empty);
-      return;
-    }
-
-    sortSearchResults(results).forEach((item) => {
-      const subtitleId = item.id !== undefined ? item.id : item.subtitle_id;
-
-      const card = document.createElement("div");
-      card.className = "series-sub-result";
-
-      const header = document.createElement("div");
-      header.className = "series-sub-result-header";
-
-      const title = document.createElement("span");
-      title.className = "series-sub-title";
-      title.textContent = item.title || "(sin título)";
-
-      const downloads = document.createElement("span");
-      downloads.className = "series-sub-downloads";
-      downloads.innerHTML = `<i class="bi bi-download"></i> ${item.downloads != null ? item.downloads : "?"}`;
-
-      header.appendChild(title);
-      header.appendChild(downloads);
-
-      const uploader = document.createElement("div");
-      uploader.className = "series-sub-uploader";
-      uploader.textContent = `por ${item.uploader_name || "desconocido"}`;
-
-      const desc = document.createElement("div");
-      desc.className = "series-sub-desc";
-      desc.textContent = item.description || "";
-
-      const downloadBtn = document.createElement("button");
-      downloadBtn.type = "button";
-      downloadBtn.className = "btn-accent series-sub-download-btn";
-      downloadBtn.textContent = "Descargar";
-      downloadBtn.addEventListener("click", () => downloadSubtitle(subtitleId, path, downloadBtn));
-
-      card.appendChild(header);
-      card.appendChild(uploader);
-      if (item.description) card.appendChild(desc);
-      card.appendChild(downloadBtn);
-
-      searchResultsDiv.appendChild(card);
-    });
-  }
-
-  async function performSearch() {
+  async function performSearch(event) {
+    event.preventDefault();
     const path = selectedPathInput.value;
-    if (!path) {
-      showSearchStatus("Seleccioná una carpeta primero.", true);
-      return;
-    }
-
     const title = suggestedTitleInput.value.trim();
-    const keyword = keywordInput.value.trim();
-    const freeQuery = freeQueryInput.value.trim();
-
-    if (!title && !freeQuery) {
-      showSearchStatus("Ingresá un título o una búsqueda libre.", true);
+    if (!title) {
+      showSearchStatus("Escribí un título para buscar.", true);
       return;
     }
 
@@ -259,13 +184,10 @@
     searchResultsDiv.innerHTML = '<p class="series-muted">Buscando…</p>';
     searchBtn.disabled = true;
 
-    const params = new URLSearchParams({ title, keyword, free_query: freeQuery });
-
     try {
-      const resp = await fetch(`${API_SUBTITLE_SEARCH}?${params.toString()}`);
+      const resp = await fetch(`${API_SUBTITLE_SEARCH}?${new URLSearchParams({ title, path })}`);
       if (!resp.ok) throw new Error("Respuesta no exitosa del servidor.");
-      const data = await resp.json();
-      renderSearchResults(data.results || data, path);
+      searchResultsDiv.innerHTML = await resp.text(); // plantilla de Django, ya escapada
     } catch (err) {
       console.error("Error en la búsqueda de subtítulos:", err);
       searchResultsDiv.innerHTML = "";
@@ -306,7 +228,11 @@
     }
   }
 
-  searchBtn.addEventListener("click", performSearch);
+  searchForm.addEventListener("submit", performSearch);
+  searchResultsDiv.addEventListener("click", (event) => {
+    const btn = event.target.closest(".sdx-download");
+    if (btn) downloadSubtitle(btn.dataset.id, selectedPathInput.value, btn);
+  });
 
   // ── Árbol de carpetas ──────────────────────────────────────────────────────
 

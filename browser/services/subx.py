@@ -2,14 +2,11 @@ import logging
 import requests
 from django.conf import settings
 from browser.services.config import (
-    get_preferred_user,
-    get_preferred_words,
     get_release_types,
     get_resolutions,
     get_api_provider,
     API_PROVIDER_SUBX_BRIDGE,
 )
-from browser.services.subtitle_types import SubtitleResult, to_subtitle_results
 from browser.services import subx_bridge
 
 logger = logging.getLogger(__name__)
@@ -71,16 +68,6 @@ def search_subtitles(title: str, year: str = "", limit: int = 20) -> list[dict]:
         return []
 
 
-def filter_by_user(results: list[dict], username: str) -> list[dict]:
-    """Filtra resultados por uploader preferido."""
-    filtered = [
-        r for r in results
-        if (r.get("uploader_name") or "").lower() == username.lower()
-    ]
-    logger.info("Filtro por usuario '%s' — encontrados: %d", username, len(filtered))
-    return filtered
-
-
 def _keywords_for(name: str, config_list: list[dict], fallback: dict) -> list[str]:
     """
     Busca las keywords configuradas para un nombre dado en la lista de config.
@@ -128,100 +115,6 @@ def filter_by_keyword(results: list[dict], keyword: str) -> list[dict]:
     ]
     logger.info("Filtro por keyword %s (AND) — encontrados: %d", words, len(filtered))
     return filtered
-
-
-def search_by_preferred_user(
-    all_results: list[dict],
-    preferred_user: str,
-    release_type: str,
-    resolution: str,
-    preferred_words: list[str] | None = None,
-) -> tuple[list[SubtitleResult], str] | None:
-    """
-    Búsqueda estricta dentro del usuario preferido:
-      usuario + tipo + resolución + palabras preferidas (todas las condiciones).
-
-    Retorna (resultados, criterio) o None si no hay resultados.
-    """
-    by_user = filter_by_user(all_results, preferred_user)
-    if not by_user:
-        logger.info("Sin resultados del usuario preferido '%s'", preferred_user)
-        return None
-
-    filtered = filter_by_resolution(filter_by_quality(by_user, release_type), resolution)
-
-    if preferred_words and filtered:
-        for word in preferred_words:
-            filtered = filter_by_keyword(filtered, word)
-
-    if filtered:
-        criteria = "user+type+res+words" if preferred_words else "user+type+res"
-        logger.info("Criterio: %s — resultados: %d", criteria, len(filtered))
-        return _to_subtitle_results(filtered, criteria), criteria
-
-    logger.info("Sin resultados para usuario '%s' con tipo/resolución/palabras", preferred_user)
-    return None
-
-
-def search_with_fallback(
-    title: str,
-    year: str,
-    release_type: str,
-    resolution: str,
-    keyword: str = "",
-) -> tuple[list[SubtitleResult], str]:
-    """
-    Búsqueda con keyword (se usa cuando el usuario ingresó una keyword manual):
-      1. keyword en todos los resultados
-      2. tipo + resolución (si keyword no da resultados)
-      3. todos los resultados
-
-    Retorna (lista_de_resultados, criterio_usado).
-    """
-    all_results = search_subtitles(title, year=year)
-
-    if not all_results:
-        logger.warning("Sin resultados en SubX para: '%s' (%s)", title, year)
-        return [], "none"
-
-    if keyword:
-        by_keyword = filter_by_keyword(all_results, keyword)
-        if by_keyword:
-            logger.info("Búsqueda por keyword '%s' — resultados: %d", keyword, len(by_keyword))
-            return _to_subtitle_results(by_keyword, "keyword"), "keyword"
-
-    # Keyword sin resultados → tipo + resolución
-    by_type_res = filter_by_resolution(filter_by_quality(all_results, release_type), resolution)
-    if by_type_res:
-        return _to_subtitle_results(by_type_res, "type+res"), "type+res"
-
-    # Todos los resultados
-    logger.info("Sin filtros aplicables, retornando todos: %d", len(all_results))
-    return _to_subtitle_results(all_results, "all"), "all"
-
-
-def get_all_results(title: str, year: str = "") -> list[SubtitleResult]:
-    """Retorna todos los resultados de la API sin ningún filtro aplicado."""
-    raw = search_subtitles(title, year=year)
-    logger.info("get_all_results para '%s' (%s) — total: %d", title, year or "—", len(raw))
-    return _to_subtitle_results(raw, "all")
-
-
-def search_free(query: str) -> list[SubtitleResult]:
-    """
-    Búsqueda libre: usa las palabras ingresadas por el usuario directamente
-    como término de búsqueda contra la API, sin usar título/año de la carpeta
-    y sin aplicar ningún filtro adicional (tipo, resolución, usuario). Es una
-    búsqueda nueva e independiente de las otras 3 opciones — no tiene cascada
-    de fallback.
-    """
-    raw = search_subtitles(query)
-    logger.info("Búsqueda libre '%s' — resultados: %d", query, len(raw))
-    return _to_subtitle_results(raw, "free")
-
-
-# Alias — se mantiene el nombre histórico usado en el resto del módulo.
-_to_subtitle_results = to_subtitle_results
 
 
 def test_api_connection() -> dict:

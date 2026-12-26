@@ -301,6 +301,23 @@
     }
     .subtitle-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.4rem; }
 
+    /* Búsqueda y resultados (Películas y Series) */
+    .sdx-search { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .sdx-search .input-dark { width: auto; }
+    .sdx-search .sdx-query { flex: 1 1 14rem; min-width: 0; }
+    .sdx-search .sdx-year { flex: 0 0 5.5rem; }
+    .sdx-muted { color: var(--text-muted); font-size: 0.8rem; }
+    .sdx-notice { border: 1px solid #d9a441; color: #d9a441; border-radius: var(--radius); padding: 0.5rem 0.8rem; font-size: 0.8rem; margin-bottom: 0.75rem; }
+    .sdx-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.75rem; }
+    .sdx-chip { background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 20px; padding: 0.25rem 0.75rem; font-size: 0.78rem; }
+    .sdx-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #0d0f14; }
+    .sdx-row-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+    .sdx-title { font-size: 0.9rem; font-weight: 500; overflow-wrap: anywhere; }
+    .sdx-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+    .sdx-tag { border: 1px solid var(--accent-dim); color: var(--accent); border-radius: 3px; padding: 0 0.4rem; font-size: 0.72rem; }
+    .sdx-desc { font-size: 0.8rem; margin-top: 0.5rem; cursor: pointer; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .sdx-desc.open { display: block; white-space: pre-wrap; }
+
     /* Criterio badge */
     .criteria-badge {
       display: inline-block;
@@ -482,5 +499,6 @@
     document.addEventListener('DOMContentLoaded', updateSdxThemeIcon);
   </script>
 
+<script src="{% static 'browser/results.js' %}"></script>
 </body>
 </html>
