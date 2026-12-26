@@ -11,6 +11,7 @@ from django.conf import settings
 
 from browser.services.subx import SUBX_BASE_URL, filter_by_keyword
 from browser.services.subtitle_types import SubtitleResult, to_subtitle_results
+from series.services.renamer import series_roots
 
 try:
     import rarfile
@@ -59,27 +60,29 @@ def build_search_title(path: str) -> str:
     carpeta tal cual — el usuario siempre puede editar el título antes de buscar.
 
     Caso especial: si la carpeta de temporada está directamente bajo
-    SERIES_ROOT (sin una carpeta dedicada a la serie), el "padre" sería la
-    raíz de series y daría un título genérico (ej. "Series S01"). En ese caso
-    se usa el propio nombre de carpeta, quitándole la parte de temporada.
+    una raíz (series o descargas), el "padre" daría un título genérico (ej.
+    "Descargas S01"). En ese caso se usa lo que precede a la temporada en el
+    nombre de la carpeta, sin el año.
     """
     clean_path = os.path.normpath(path.rstrip("/"))
     folder_name = os.path.basename(clean_path)
     parent_path = os.path.dirname(clean_path)
-    series_root = os.path.normpath(settings.SERIES_ROOT)
+    roots = series_roots()
 
     for pattern in _SEASON_PATTERNS:
         match = pattern.search(folder_name)
         if match:
             season = int(match.group(1))
-            if parent_path and parent_path != series_root:
+            if parent_path and parent_path not in roots:
                 series_name = _clean_name(os.path.basename(parent_path))
             else:
                 logger.debug(
-                    "Carpeta de temporada '%s' directo en SERIES_ROOT — se usa el propio nombre",
+                    "Carpeta de temporada '%s' directo en una raíz — se usa el propio nombre",
                     folder_name,
                 )
-                series_name = _clean_name(pattern.sub("", folder_name))
+                prefix = _clean_name(folder_name[:match.start()])
+                prefix = re.sub(r"\s*\(?\b(?:19|20)\d{2}\b\)?$", "", prefix).strip(" -([")
+                series_name = prefix or _clean_name(pattern.sub("", folder_name))
             if not series_name:
                 series_name = _clean_name(folder_name)
             title = f"{series_name} S{season:02d}"

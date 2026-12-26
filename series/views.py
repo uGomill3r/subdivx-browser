@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 
 from django.conf import settings
 from django.http import HttpResponseBadRequest, JsonResponse
@@ -22,6 +23,10 @@ def index(request):
     logger.info("Acceso a sección Series — raíz configurada: '%s'", settings.SERIES_ROOT)
     return render(request, "series/index.html", {
         "series_root": settings.SERIES_ROOT,
+        "series_roots": [
+            {"path": root, "name": os.path.basename(root) or root}
+            for root in renamer.series_roots()
+        ],
     })
 
 
@@ -170,7 +175,7 @@ def embedded_tracks_view(request):
         videos = embedded.list_videos(safe_path)
         if not videos:
             return JsonResponse({"message": "No hay videos en esta carpeta."}, status=404)
-        tracks = embedded.probe_tracks(f"{safe_path}/{videos[0]}")
+        tracks = embedded.probe_tracks(os.path.join(safe_path, videos[0]))
     except (OSError, embedded.EmbeddedSubtitleError) as e:
         logger.error("No se pudieron leer las pistas en '%s': %s", safe_path, e)
         return JsonResponse({"message": "No se pudo analizar el video."}, status=422)

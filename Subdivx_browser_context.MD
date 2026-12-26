@@ -355,6 +355,10 @@ Además, `year_filter_dropped` es una bandera independiente del criterio: indica
 
 ---
 
+### Carpetas raíz de Series
+- Selector en el panel de carpetas: `SERIES_ROOT` y la de descargas (`MOVE_SOURCE_PATH`). Se recuerda en `localStorage`.
+- `renamer.series_roots()` define las raíces permitidas; `MEDIA_EXCLUDED_FOLDERS` se oculta del árbol.
+
 ### Subtítulos embebidos (`series/services/embedded.py`)
 - Pestaña «Embebidos», junto a «Buscar subtítulos», en Series. Todo a demanda: «Analizar carpeta» corre `ffprobe` solo en el primer video.
 - «Extraer en toda la carpeta» genera `.es.srt` (o `.en.srt`, etc.) en un hilo, de a un archivo, con `nice -n 19`.

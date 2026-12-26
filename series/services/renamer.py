@@ -5,20 +5,32 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 
+def series_roots() -> list[str]:
+    """
+    Raíces que se pueden explorar en Series: la biblioteca de series y la
+    carpeta de descargas (la misma de Películas), si existe.
+    """
+    roots = [os.path.normpath(settings.SERIES_ROOT)]
+    downloads = os.path.normpath(settings.MOVE_SOURCE_PATH)
+    if downloads not in roots and os.path.isdir(downloads):
+        roots.append(downloads)
+    return roots
+
+
 def resolve_safe_path(path: str) -> str | None:
     """
-    Resuelve `path` a una ruta absoluta y verifica que quede dentro de
-    SERIES_ROOT (protección contra path traversal vía query params/body).
-    Retorna la ruta resuelta o None si queda fuera de la raíz permitida.
+    Resuelve `path` a una ruta absoluta y verifica que quede dentro de alguna
+    raíz de `series_roots()` (protección contra path traversal vía query
+    params/body). Retorna la ruta resuelta o None si queda fuera.
     """
-    series_root = os.path.realpath(settings.SERIES_ROOT)
     resolved = os.path.realpath(path)
 
-    if resolved != series_root and not resolved.startswith(series_root + os.sep):
-        logger.warning("Path fuera de SERIES_ROOT rechazado: '%s'", path)
-        return None
+    for root in map(os.path.realpath, series_roots()):
+        if resolved == root or resolved.startswith(root + os.sep):
+            return resolved
 
-    return resolved
+    logger.warning("Path fuera de las raíces de Series rechazado: '%s'", path)
+    return None
 
 
 def list_subfolders(path: str) -> list[str]:
@@ -35,6 +47,7 @@ def list_subfolders(path: str) -> list[str]:
         subfolders = sorted(
             f for f in os.listdir(safe_path)
             if os.path.isdir(os.path.join(safe_path, f)) and not f.startswith(".")
+            and f not in settings.MEDIA_EXCLUDED_FOLDERS
         )
     except OSError as e:
         logger.error("Error al listar subcarpetas de '%s': %s", safe_path, e)

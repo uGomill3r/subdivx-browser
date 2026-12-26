@@ -22,6 +22,13 @@
         <i class="bi bi-arrow-clockwise"></i>
       </button>
     </div>
+    {% if series_roots|length > 1 %}
+    <div class="series-tabs" id="series-roots">
+      {% for root in series_roots %}
+      <button type="button" class="series-tab" data-root="{{ root.path }}" title="{{ root.path }}">{{ root.name }}</button>
+      {% endfor %}
+    </div>
+    {% endif %}
     <input type="text" id="series-selected-path" class="input-dark series-path-input" readonly>
     <ul id="series-tree" class="series-tree">
       <li class="series-muted">Cargando…</li>
@@ -152,6 +159,8 @@
   .series-folder-toggle { color: var(--text-muted); cursor: pointer; transition: transform 0.15s; width: 1rem; text-align: center; }
   .series-folder-toggle.expanded { transform: rotate(90deg); }
   .series-muted { color: var(--text-muted); font-style: italic; font-size: 0.85rem; padding: 0.3rem; }
+  /* base.html no define .hidden: sin esto el aviso y las carpetas plegadas siguen visibles */
+  .series-muted.hidden, .series-tree ul.hidden { display: none; }
   .series-error { color: var(--danger); font-size: 0.85rem; padding: 0.3rem; }
 
   .series-tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 0.75rem; }

@@ -364,26 +364,49 @@
     return li;
   }
 
-  async function loadInitialTree() {
-    selectedPathInput.value = INITIAL_PATH;
+  const ROOT_STORAGE_KEY = "series-root";
+  const rootButtons = Array.from(document.querySelectorAll("#series-roots .series-tab"));
+  let currentRoot = INITIAL_PATH;
+
+  async function loadTree(root) {
+    currentRoot = root;
+    selectedFolderRow = null;
+    selectedPathInput.value = root;
+    rootButtons.forEach((b) => b.classList.toggle("active", b.dataset.root === root));
+    treeEl.innerHTML = '<li class="series-muted">Cargando…</li>';
+    fetchAndDisplayFiles(root);
+    fetchSuggestedTitle(root);
+
     try {
-      const resp = await fetch(`${API_FOLDERS}?path=${encodeURIComponent(INITIAL_PATH)}`);
+      const resp = await fetch(`${API_FOLDERS}?path=${encodeURIComponent(root)}`);
       if (!resp.ok) throw new Error("Respuesta no exitosa del servidor.");
       const subfolders = await resp.json();
+      if (root !== currentRoot) return; // se cambió de raíz mientras cargaba
 
       treeEl.innerHTML = "";
       if (subfolders.length === 0) {
         treeEl.innerHTML = '<li class="series-muted">Carpeta raíz vacía.</li>';
       } else {
-        subfolders.forEach((sub) => treeEl.appendChild(createFolderNode(sub, INITIAL_PATH)));
+        subfolders.forEach((sub) => treeEl.appendChild(createFolderNode(sub, root)));
       }
-      fetchAndDisplayFiles(INITIAL_PATH);
-      fetchSuggestedTitle(INITIAL_PATH);
     } catch (err) {
-      console.error("Error al cargar el árbol inicial:", err);
-      treeEl.innerHTML = '<li class="series-error">Error al cargar SERIES_ROOT. Revisá la configuración del servidor.</li>';
+      console.error("Error al cargar el árbol:", err);
+      treeEl.innerHTML = '<li class="series-error">Error al cargar la carpeta raíz. Revisá la configuración del servidor.</li>';
     }
   }
+
+  // La última raíz elegida se recuerda en este navegador.
+  function loadInitialTree() {
+    const saved = localStorage.getItem(ROOT_STORAGE_KEY);
+    loadTree(rootButtons.some((b) => b.dataset.root === saved) ? saved : rootButtons[0]?.dataset.root || INITIAL_PATH);
+  }
+
+  rootButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      localStorage.setItem(ROOT_STORAGE_KEY, btn.dataset.root);
+      loadTree(btn.dataset.root);
+    });
+  });
 
   // ── Tabs ────────────────────────────────────────────────────────────────────
 
@@ -465,6 +488,6 @@
     else showStatus("No hay una carpeta seleccionada para refrescar.", true);
   });
 
-  document.addEventListener("DOMContentLoaded", loadInitialTree);
-  if (document.readyState !== "loading") loadInitialTree();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loadInitialTree);
+  else loadInitialTree();
 })();
