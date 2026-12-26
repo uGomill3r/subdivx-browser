@@ -355,6 +355,16 @@ Además, `year_filter_dropped` es una bandera independiente del criterio: indica
 
 ---
 
+### Subtítulos embebidos (`series/services/embedded.py`)
+- Pestaña «Embebidos», junto a «Buscar subtítulos», en Series. Todo a demanda: «Analizar carpeta» corre `ffprobe` solo en el primer video.
+- «Extraer en toda la carpeta» genera `.es.srt` (o `.en.srt`, etc.) en un hilo, de a un archivo, con `nice -n 19`.
+- La pista equivalente en cada episodio se busca por idioma, forzada y título; el índice solo desempata.
+- No sobrescribe; quita etiquetas de fuente/color. Las pistas de imagen (PGS, VobSub) no se extraen.
+- Requiere `ffmpeg`/`ffprobe` y un solo proceso de Gunicorn (el estado vive en memoria; un reinicio corta el trabajo).
+- Frontend: `series/static/series/embedded.js`. Endpoints: `series/api/embedded-{tracks,extract,status}/`.
+
+---
+
 ## Lógica de filtros en subx.py
 
 ### `search_by_preferred_user`

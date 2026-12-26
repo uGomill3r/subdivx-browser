@@ -387,14 +387,21 @@
 
   // ── Tabs ────────────────────────────────────────────────────────────────────
 
-  document.querySelectorAll(".series-tab").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".series-tab").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".series-tab-content").forEach((c) => c.classList.add("hidden"));
-      btn.classList.add("active");
-      document.getElementById(`series-tab-${btn.dataset.tab}`).classList.remove("hidden");
+  // Dos grupos de pestañas independientes: cada uno solo toca sus paneles.
+  function setupTabs(tabsId, dataKey, panelPrefix) {
+    const tabs = document.querySelectorAll(`#${tabsId} .series-tab`);
+    tabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        tabs.forEach((b) => {
+          b.classList.toggle("active", b === btn);
+          document.getElementById(panelPrefix + b.dataset[dataKey]).classList.toggle("hidden", b !== btn);
+        });
+      });
     });
-  });
+  }
+
+  setupTabs("series-tabs", "tab", "series-tab-");
+  setupTabs("series-source-tabs", "source", "series-source-");
 
   // ── Renombrado ───────────────────────────────────────────────────────────────
 

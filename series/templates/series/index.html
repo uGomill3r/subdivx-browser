@@ -52,12 +52,14 @@
 
 </div>
 
-<!-- Panel de búsqueda/descarga de subtítulos para la carpeta seleccionada -->
+<!-- Subtítulos de la carpeta seleccionada: buscar en SubDivX o extraer los embebidos -->
 <div class="series-panel series-subtitles-panel">
-  <div class="series-panel-header">
-    <span>Buscar subtítulos</span>
+  <div class="series-tabs" id="series-source-tabs">
+    <button type="button" class="series-tab active" data-source="search">Buscar subtítulos</button>
+    <button type="button" class="series-tab" data-source="embedded">Embebidos</button>
   </div>
 
+  <div id="series-source-search">
   <label class="series-field-label" for="series-suggested-title">Título de búsqueda</label>
   <input type="text" id="series-suggested-title" class="input-dark series-path-input" placeholder="Seleccioná una carpeta…">
 
@@ -70,6 +72,21 @@
   <div id="series-search-status" class="series-status hidden"></div>
 
   <div id="series-search-results" class="series-search-results"></div>
+  </div>
+
+  <!-- Los embebidos se analizan solo a pedido -->
+  <div id="series-source-embedded" class="hidden">
+    <button type="button" id="series-embedded-probe" class="btn-outline">Analizar carpeta</button>
+  <div id="series-embedded-status" class="series-status hidden"></div>
+
+  <div id="series-embedded-picker" class="hidden">
+    <label class="series-field-label" for="series-embedded-track">Pistas de <span id="series-embedded-file"></span></label>
+    <select id="series-embedded-track" class="input-dark series-path-input"></select>
+    <button type="button" id="series-embedded-extract" class="btn-accent">Extraer en toda la carpeta</button>
+  </div>
+
+  <ul id="series-embedded-results" class="series-embedded-results"></ul>
+  </div>
 </div>
 
 <!-- Contenedor de config: URLs de la API + path inicial, leídos por main.js -->
@@ -80,6 +97,9 @@
      data-api-suggest-title="{% url 'series:suggest_title' %}"
      data-api-subtitle-search="{% url 'series:subtitle_search' %}"
      data-api-subtitle-download="{% url 'series:subtitle_download' %}"
+     data-api-embedded-tracks="{% url 'series:embedded_tracks' %}"
+     data-api-embedded-extract="{% url 'series:embedded_extract' %}"
+     data-api-embedded-status="{% url 'series:embedded_status' %}"
      data-initial-path="{{ series_root }}"
      style="display:none;">
   {% csrf_token %}
@@ -180,6 +200,19 @@
   .series-status.hidden { display: none; }
 
   .series-subtitles-panel { margin-top: 1rem; }
+  #series-embedded-picker.hidden { display: none; }
+  #series-source-search.hidden, #series-source-embedded.hidden { display: none; }
+  #series-embedded-probe { margin-bottom: 0.75rem; }
+  .series-embedded-results {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    max-height: 240px;
+    overflow-y: auto;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    word-break: break-all;
+  }
   .series-field-label {
     display: block;
     font-size: 0.75rem;
@@ -228,4 +261,5 @@
 <!-- SortableJS: reordenar videos/subtítulos con drag & drop -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script src="{% static 'series/main.js' %}"></script>
+<script src="{% static 'series/embedded.js' %}"></script>
 {% endblock %}

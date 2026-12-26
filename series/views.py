@@ -6,7 +6,7 @@ from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
-from series.services import renamer
+from series.services import embedded, renamer
 from series.services import subtitles as series_subtitles
 
 logger = logging.getLogger(__name__)
@@ -154,3 +154,63 @@ def subtitle_download_view(request):
         "message": f"{len(saved_files)} archivo(s) guardado(s). Ya podés reordenarlos y renombrarlos.",
         "files": saved_files,
     })
+
+
+@require_GET
+def embedded_tracks_view(request):
+    """
+    API: pistas de subtítulo embebidas del primer video de `path`. Se llama
+    solo cuando el usuario lo pide.
+    """
+    safe_path = renamer.resolve_safe_path(request.GET.get("path", ""))
+    if safe_path is None:
+        return JsonResponse({"message": "Ruta inválida o fuera de la biblioteca de series."}, status=400)
+
+    try:
+        videos = embedded.list_videos(safe_path)
+        if not videos:
+            return JsonResponse({"message": "No hay videos en esta carpeta."}, status=404)
+        tracks = embedded.probe_tracks(f"{safe_path}/{videos[0]}")
+    except (OSError, embedded.EmbeddedSubtitleError) as e:
+        logger.error("No se pudieron leer las pistas en '%s': %s", safe_path, e)
+        return JsonResponse({"message": "No se pudo analizar el video."}, status=422)
+
+    return JsonResponse({
+        "file": videos[0],
+        "total_videos": len(videos),
+        "tracks": tracks,
+        "default_index": embedded.default_track(tracks),
+    })
+
+
+@require_POST
+def embedded_extract_view(request):
+    """
+    API: inicia la extracción en segundo plano para todos los videos de la
+    carpeta. Body JSON: {path, file, index}.
+    """
+    try:
+        data = json.loads(request.body)
+        reference = str(data["file"])
+        stream_index = int(data["index"])
+        path = str(data["path"])
+    except (ValueError, KeyError, TypeError) as e:
+        logger.error("Body inválido en embedded_extract_view: %s", e)
+        return JsonResponse({"message": "Parámetros incompletos."}, status=400)
+
+    safe_path = renamer.resolve_safe_path(path)
+    if safe_path is None:
+        return JsonResponse({"message": "Ruta inválida o fuera de la biblioteca de series."}, status=400)
+
+    try:
+        total = embedded.start_job(safe_path, reference, stream_index)
+    except (OSError, embedded.EmbeddedSubtitleError) as e:
+        return JsonResponse({"message": str(e)}, status=409)
+
+    return JsonResponse({"total": total}, status=202)
+
+
+@require_GET
+def embedded_status_view(request):
+    """API: avance de la extracción en curso (o de la última)."""
+    return JsonResponse(embedded.job_status())

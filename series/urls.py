@@ -12,4 +12,7 @@ urlpatterns = [
     path("api/suggest-title/", views.suggest_title_view, name="suggest_title"),
     path("api/subtitle-search/", views.subtitle_search_view, name="subtitle_search"),
     path("api/subtitle-download/", views.subtitle_download_view, name="subtitle_download"),
+    path("api/embedded-tracks/", views.embedded_tracks_view, name="embedded_tracks"),
+    path("api/embedded-extract/", views.embedded_extract_view, name="embedded_extract"),
+    path("api/embedded-status/", views.embedded_status_view, name="embedded_status"),
 ]
