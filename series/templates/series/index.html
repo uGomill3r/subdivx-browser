@@ -115,11 +115,10 @@
 <style>
   .series-layout {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    /* Siempre apilados: con nombres largos, dos columnas no caben en 960px.
+       minmax(0, …) evita que un nombre ensanche la página. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
-  }
-  @media (max-width: 720px) {
-    .series-layout { grid-template-columns: 1fr; }
   }
   .series-panel {
     background: var(--surface);
@@ -154,6 +153,7 @@
     border-radius: 4px;
     cursor: pointer;
   }
+  .series-folder-row > span:last-child { min-width: 0; overflow-wrap: anywhere; }
   .series-folder-row:hover { background: var(--surface-2); }
   .series-folder-row.selected { background: var(--surface-2); border: 1px solid var(--accent-dim); }
   .series-folder-toggle { color: var(--text-muted); cursor: pointer; transition: transform 0.15s; width: 1rem; text-align: center; }
